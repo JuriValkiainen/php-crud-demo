@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>PHP CRUD Demo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <style>
+    body { font: 14px/1.4 system-ui, Arial, sans-serif; margin: 24px; }
+    h1 { margin-bottom: 8px; }
+    .row { display: flex; gap: 24px; flex-wrap: wrap; }
+    .card { border: 1px solid #ddd; border-radius: 12px; padding: 16px; min-width: 300px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+    label { display:block; margin: 8px 0 4px; }
+    input, select, button { padding: 8px; font: inherit; }
+    table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+    th, td { border: 1px solid #eee; padding: 8px; text-align: left; }
+    th { background: #fafafa; }
+    .muted { color: #666; }
+    .pill { display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid #ddd; }
+    .row-actions { display:flex; gap:8px; }
+    .ok { color: #0a0; }
+    .err { color: #a00; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>PHP CRUD Demo</h1>
+  <p class="muted">Users & Tasks • XAMPP • MySQL • Vanilla JS</p>
+
+  <div class="row">
+    <div class="card" style="flex:1">
+      <h3>Users</h3>
+      <div>
+        <label for="userSelect">Select user</label>
+        <select id="userSelect"></select>
+        <button id="btnLoadTasks">Load tasks</button>
+      </div>
+
+      <h4 style="margin-top:16px">Create user</h4>
+      <label>Name</label>
+      <input id="userName" placeholder="Alice Demo"/>
+      <label>Email</label>
+      <input id="userEmail" placeholder="alice@example.com" type="email"/>
+      <div style="margin-top:8px">
+        <button id="btnCreateUser">Create user</button>
+      </div>
+      <div id="userMsg" class="muted" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card" style="flex:2">
+      <h3>Tasks <span id="userBadge" class="pill"></span></h3>
+
+      <div class="row" style="gap:12px; align-items:end">
+        <div>
+          <label>Title</label>
+          <input id="taskTitle" placeholder="New task..."/>
+        </div>
+        <div>
+          <label>Status</label>
+          <select id="taskStatus">
+            <option value="open">open</option>
+            <option value="done">done</option>
+          </select>
+        </div>
+        <div>
+          <button id="btnCreateTask">Create task</button>
+        </div>
+        <div style="margin-left:auto">
+          <label>Filter status</label>
+          <select id="filterStatus">
+            <option value="">all</option>
+            <option value="open">open</option>
+            <option value="done">done</option>
+          </select>
+        </div>
+      </div>
+
+      <table id="tasksTable">
+        <thead>
+          <tr><th>ID</th><th>Title</th><th>Status</th><th>Created</th><th>Actions</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div id="taskMsg" class="muted" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <script>
+    const API = {
+      users:  "/php-crud-demo/api/users.php",
+      tasks:  "/php-crud-demo/api/tasks.php",
+    };
+
+    const el = id => document.getElementById(id);
+    const userSelect = el("userSelect");
+    const userBadge  = el("userBadge");
+    const userMsg    = el("userMsg");
+    const taskMsg    = el("taskMsg");
+    const tasksTBody = document.querySelector("#tasksTable tbody");
+
+    async function fetchJSON(url, opts={}) {
+      const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts });
+      const text = await res.text();
+      try { return JSON.parse(text || "null"); } catch { return text; }
+    }
+
+    async function loadUsers() {
+      const data = await fetchJSON(API.users);
+      userSelect.innerHTML = "";
+      data.forEach(u => {
+        const opt = document.createElement("option");
+        opt.value = u.id; opt.textContent = `${u.id}: ${u.name} <${u.email}>`;
+        userSelect.appendChild(opt);
+      });
+      if (data.length) {
+        userSelect.value = data[0].id;
+        userBadge.textContent = `user_id=${userSelect.value}`;
+      } else {
+        userBadge.textContent = "no users";
+      }
+    }
+
+    function renderTasks(rows) {
+      tasksTBody.innerHTML = "";
+      (Array.isArray(rows) ? rows : (rows ? [rows] : [])).forEach(r => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${r.id}</td>
+          <td>${escapeHtml(r.title)}</td>
+          <td>${r.status}</td>
+          <td>${r.created_at || ""}</td>
+          <td class="row-actions">
+            <button data-act="done" data-id="${r.id}">Mark done</button>
+            <button data-act="open" data-id="${r.id}">Mark open</button>
+            <button data-act="del"  data-id="${r.id}">Delete</button>
+          </td>`;
+        tasksTBody.appendChild(tr);
+      });
+      taskMsg.textContent = rows && rows.length ? "" : "No tasks yet.";
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[m]));
+    }
+
+    async function loadTasks() {
+      const uid = userSelect.value;
+      userBadge.textContent = `user_id=${uid}`;
+      const status = el("filterStatus").value;
+      const qs = status ? `&status=${encodeURIComponent(status)}` : "";
+      const data = await fetchJSON(`${API.tasks}?user_id=${uid}${qs}`);
+      renderTasks(data);
+    }
+
+    // actions
+    el("btnLoadTasks").onclick = loadTasks;
+
+    el("btnCreateUser").onclick = async () => {
+      userMsg.textContent = "Creating...";
+      const name = el("userName").value.trim();
+      const email = el("userEmail").value.trim();
+      if (!name || !email) { userMsg.textContent = "Name and email required."; return; }
+      const created = await fetchJSON(API.users, { method: "POST", body: JSON.stringify({ name, email }) });
+      if (created && created.id) {
+        userMsg.textContent = `Created user #${created.id}`;
+        await loadUsers();
+      } else {
+        userMsg.className = "err";
+        userMsg.textContent = JSON.stringify(created, null, 2);
+      }
+    };
+
+    el("btnCreateTask").onclick = async () => {
+      taskMsg.textContent = "Creating...";
+      const uid = Number(userSelect.value);
+      const title = el("taskTitle").value.trim();
+      const status = el("taskStatus").value;
+      if (!uid || !title) { taskMsg.textContent = "user_id and title required."; return; }
+      const created = await fetchJSON(API.tasks, { method: "POST", body: JSON.stringify({ user_id: uid, title, status }) });
+      if (created && created.id) {
+        el("taskTitle").value = "";
+        taskMsg.textContent = `Created task #${created.id}`;
+        await loadTasks();
+      } else {
+        taskMsg.className = "err";
+        taskMsg.textContent = JSON.stringify(created, null, 2);
+      }
+    };
+
+    el("filterStatus").onchange = loadTasks;
+
+    tasksTBody.onclick = async (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      const act = btn.dataset.act;
+      if (act === "done" || act === "open") {
+        const updated = await fetchJSON(API.tasks, { method: "PUT", body: JSON.stringify({ id, status: act === "done" ? "done" : "open" }) });
+        if (updated && updated.id) await loadTasks();
+      } else if (act === "del") {
+        const res = await fetchJSON(`${API.tasks}?id=${id}`, { method: "DELETE" });
+        if (res && res.deleted) await loadTasks();
+      }
+    };
+
+    // init
+    (async () => {
+      await loadUsers();
+      await loadTasks();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+# env
+.env
+.env.*.local
+
+# logs
+*.log
+logs/
+php_errors.log
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Composer (на всякий случай)
+vendor/
+
+# Node (если вдруг появится tooling)
+node_modules/
+
+# SQL дампы (оставим в репо только schema.sql)
+sql/*.dump.sql
+sql/*.bak.sql
+sql/dump*.sql
