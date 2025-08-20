@@ -9,22 +9,30 @@ if ($method === 'GET') {
 }
 
 if ($method === 'POST') {
-  $in = json_input();
-  $name  = isset($in['name'])  ? trim($in['name'])  : '';
-  $email = isset($in['email']) ? trim($in['email']) : '';
-  if ($name === '' || $email === '') {
-    respond(['error' => 'name and email are required'], 400);
-  }
-  // Basic email format check
-  if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+	$in = json_input();
+	if (!is_array($in) || $in === []) {
+		$in = $_POST;
+	}
+	
+	$name = isset($in['name']) ? trim($in['name']) : '';
+	$email = isset($in['email']) ? trim($in['email']) : '';
+	
+	if ($name === '' || $email === '') {
+		respond(['error' => 'name and email are required'], 400);
+	}
+	
+	if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
     respond(['error' => 'invalid email'], 400);
   }
+
+  $email = strtolower($email);
+
   try {
     $stmt = $pdo->prepare("INSERT INTO users (name, email) VALUES (?, ?)");
     $stmt->execute([$name, $email]);
     respond(['id' => (int)$pdo->lastInsertId(), 'name' => $name, 'email' => $email], 201);
+
   } catch (Throwable $e) {
-    // Duplicate email error
     if ($e instanceof PDOException && $e->getCode() === '23000') {
       respond(['error' => 'email must be unique'], 409);
     }
